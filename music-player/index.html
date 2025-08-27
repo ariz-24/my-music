@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Music Player</title>
+  <style>
+    :root {
+      --bg: #c0c0c0; /* win95 gray */
+      --panel: #e5e5e5;
+      --border-dark: #6b6b6b;
+      --border-light: #ffffff;
+      --text: #000;
+      --accent: #0078d7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: Tahoma, Verdana, sans-serif; background: var(--bg); color: var(--text);
+      height: 100vh; display: grid; place-items: center;
+    }
+    .window {
+      width: min(900px, 95vw);
+      height: min(580px, 90vh);
+      background: var(--panel);
+      border: 2px solid var(--border-dark);
+      box-shadow: inset -2px -2px 0 var(--border-dark), inset 2px 2px 0 var(--border-light);
+      display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 8px;
+    }
+    .titlebar {
+      display: flex; align-items: center; justify-content: space-between; background: linear-gradient(90deg, #000080, #1084d0);
+      color: #fff; padding: 6px 8px; font-weight: 700;
+    }
+    .content { display: grid; grid-template-columns: 1fr 320px; gap: 10px; }
+    .pane {
+      background: #fff; border: 2px solid var(--border-dark);
+      box-shadow: inset -2px -2px 0 var(--border-dark), inset 2px 2px 0 var(--border-light);
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .playlist { overflow: auto; }
+    .playlist-item { padding: 10px; border-bottom: 1px solid #ddd; cursor: pointer; }
+    .playlist-item.active { background: #cfe8ff; }
+    .controls { display: flex; gap: 8px; padding: 8px; align-items: center; }
+    button { padding: 6px 10px; border: 2px solid var(--border-dark); background: var(--panel); cursor: pointer; }
+    button:active { box-shadow: inset 2px 2px 0 var(--border-dark); }
+    .time { margin-left: auto; font-variant-numeric: tabular-nums; }
+    .footer { padding: 6px 8px; border-top: 2px solid var(--border-dark); background: var(--panel); font-size: 12px; }
+    @media (max-width: 800px) { .content { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="window">
+    <div class="titlebar">My Music Player</div>
+
+    <div class="content">
+      <div class="pane">
+        <div id="playlist" class="playlist"></div>
+      </div>
+
+      <div class="pane" style="padding:12px; gap:10px;">
+        <audio id="audio" preload="metadata"></audio>
+
+        <div class="controls">
+          <button id="prev">⏮ Prev</button>
+          <button id="play">▶ Play</button>
+          <button id="pause">⏸ Pause</button>
+          <button id="stop">⏹ Stop</button>
+          <button id="next">⏭ Next</button>
+          <span class="time" id="time">00:00 / 00:00</span>
+        </div>
+
+        <input type="range" id="seek" min="0" value="0" step="0.01" />
+
+        <div style="display:flex; gap:8px; align-items:center;">
+          <label for="volume">Volume</label>
+          <input type="range" id="volume" min="0" max="1" step="0.01" value="1" />
+        </div>
+
+        <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="addLocal">+ Add Local Files</button>
+          <span style="font-size:12px; opacity:.8;">Tip: place MP3s in the <code>songs/</code> folder and list them in <code>tracklist.js</code>.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">Ready</div>
+  </div>
+
+  <script src="./tracklist.js"></script>
+  <script>
+    // Fallback if tracklist.js is missing
+    window.TRACKS = Array.isArray(window.TRACKS) ? window.TRACKS : [];
+
+    const audio = document.getElementById('audio');
+    const playlistEl = document.getElementById('playlist');
+    const playBtn = document.getElementById('play');
+    const pauseBtn = document.getElementById('pause');
+    const stopBtn = document.getElementById('stop');
+    const prevBtn = document.getElementById('prev');
+    const nextBtn = document.getElementById('next');
+    const timeEl = document.getElementById('time');
+    const seekEl = document.getElementById('seek');
+    const volumeEl = document.getElementById('volume');
+    const addLocalBtn = document.getElementById('addLocal');
+
+    let current = 0;
+
+    function fmt(t){
+      if(!isFinite(t)) return '00:00';
+      const m = Math.floor(t/60).toString().padStart(2,'0');
+      const s = Math.floor(t%60).toString().padStart(2,'0');
+      return `${m}:${s}`;
+    }
+
+    function render(){
+      playlistEl.innerHTML = '';
+      window.TRACKS.forEach((trk, i) => {
+        const li = document.createElement('div');
+        li.className = 'playlist-item' + (i === current ? ' active' : '');
+        li.textContent = trk.title || trk.src;
+        li.onclick = () => load(i, true);
+        playlistEl.appendChild(li);
+      });
+    }
+
+    function load(i, autoplay=false){
+      if(!window.TRACKS.length) return;
+      current = (i + window.TRACKS.length) % window.TRACKS.length;
+      const trk = window.TRACKS[current];
+      audio.src = trk.src;
+      audio.playbackRate = trk.rate || 1;
+      if(autoplay) audio.play();
+      render();
+    }
+
+    function step(dir){
+      if(!window.TRACKS.length) return;
+      load(current + dir, true);
+    }
+
+    playBtn.onclick = () => audio.play();
+    pauseBtn.onclick = () => audio.pause();
+    stopBtn.onclick = () => { audio.pause(); audio.currentTime = 0; };
+    prevBtn.onclick = () => step(-1);
+    nextBtn.onclick = () => step(1);
+
+    audio.addEventListener('timeupdate', () => {
+      seekEl.max = audio.duration || 0;
+      seekEl.value = audio.currentTime || 0;
+      timeEl.textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration)}`;
+    });
+
+    seekEl.oninput = () => { audio.currentTime = parseFloat(seekEl.value || 0); };
+    volumeEl.oninput = () => { audio.volume = parseFloat(volumeEl.value); };
+
+    // Add Local files via file picker
+    addLocalBtn.onclick = async () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'audio/mpeg,audio/mp3';
+      input.multiple = true;
+      input.onchange = () => {
+        const files = Array.from(input.files || []);
+        const urls = files.map(f => ({ title: f.name, src: URL.createObjectURL(f) }));
+        window.TRACKS.push(...urls);
+        if(window.TRACKS.length === urls.length) load(0, false);
+        render();
+      };
+      input.click();
+    };
+
+    // Initialize
+    if(window.TRACKS.length){
+      load(0, false);
+    } else {
+      render();
+    }
+  </script>
+</body>
+</html>
